@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A/B experiments</title>
+  <link rel="stylesheet" href="/experiments-admin/themes.css">
+  <link rel="stylesheet" href="/experiments-admin/app.css">
+</head>
+<body>
+  <header>
+    <h1>A/B experiments</h1>
+    <label class="token">Admin token
+      <input id="token" type="password" autocomplete="off">
+    </label>
+  </header>
+
+  <p class="intro">Test a price change on part of the shoppers before giving it to everyone. Eligible shoppers are split into
+    TEST (who get the change) and CONTROL (normal price), and revenue per shopper is compared.</p>
+
+  <nav id="filters"></nav>
+  <p id="message" class="message" hidden></p>
+
+  <section>
+    <div class="row">
+      <h2>Experiments</h2>
+      <button id="new">New experiment</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Status</th><th>Dates</th><th>TEST %</th><th>Discount %</th>
+            <th>TEST shoppers</th><th>CONTROL shoppers</th><th>Version</th><th></th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section id="editor" hidden>
+    <h2 id="editor-title">New experiment</h2>
+    <form id="form">
+      <label>Name <input name="name" maxlength="80" required></label>
+      <label>Description <input name="description" maxlength="500"></label>
+      <label>Start date <input name="startDate" type="date" required></label>
+      <label>End date <input name="endDate" type="date" required></label>
+      <label>Share in TEST (%) <input name="testPercent" type="number" min="1" max="99" required></label>
+      <label>Kind <input name="kind" value="FLIGHT" required></label>
+      <label>Origins (comma separated, empty for all) <input name="origins"></label>
+      <label>Destinations (comma separated, empty for all) <input name="destinations"></label>
+      <label>Discount for TEST (%) <input name="discountPercent" type="number" min="0" max="25" step="0.01" required></label>
+      <label>Metric
+        <select name="metric">
+          <option value="REVENUE_PER_SHOPPER">Revenue per shopper</option>
+          <option value="CONVERSION_RATE">Conversion rate</option>
+        </select>
+      </label>
+      <label>Minimum effect to act on (%) <input name="minimumEffectPercent" type="number" min="0" step="0.01" required></label>
+      <label>Identifier priority (comma separated) <input name="fallbackHierarchy" placeholder="USER_ID, COOKIE_ID, SESSION_ID"></label>
+      <div class="row">
+        <button type="submit">Save draft</button>
+        <button type="button" id="cancel" class="secondary">Cancel</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="details" hidden>
+    <div class="row">
+      <h2 id="details-title"></h2>
+      <button type="button" id="details-close" class="secondary">Close</button>
+    </div>
+    <h3>Results</h3>
+    <pre id="results">Not loaded.</pre>
+    <h3>Decision log</h3>
+    <form id="trace" class="row">
+      <input name="identifier" placeholder="Identifier (for example a user id)">
+      <select name="cohort">
+        <option value="">Any cohort</option>
+        <option value="TEST">TEST</option>
+        <option value="CONTROL">CONTROL</option>
+      </select>
+      <button type="submit">Look up</button>
+    </form>
+    <pre id="decisions">Not loaded.</pre>
+  </section>
+
+  <script src="/experiments-admin/app.js"></script>
+</body>
+</html>

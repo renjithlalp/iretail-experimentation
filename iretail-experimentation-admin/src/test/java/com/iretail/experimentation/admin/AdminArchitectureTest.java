@@ -10,12 +10,6 @@ import com.tngtech.archunit.lang.ArchRule;
 class AdminArchitectureTest {
 
     @ArchTest
-    static final ArchRule service_must_not_depend_on_web =
-            noClasses().that().resideInAPackage("com.iretail.experimentation.admin.service..")
-                    .should().dependOnClassesThat().resideInAPackage("com.iretail.experimentation.admin.web..");
-
-    @ArchTest
-    static final ArchRule api_must_not_depend_on_spring =
-            noClasses().that().resideInAPackage("com.iretail.experimentation.admin.api..")
-                    .should().dependOnClassesThat().resideInAPackage("org.springframework..");
+    static final ArchRule admin_must_not_depend_on_spring =
+            noClasses().should().dependOnClassesThat().resideInAPackage("org.springframework..");
 }

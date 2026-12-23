@@ -4,8 +4,10 @@ Maven multi-module project, kept separate from `ndc-offer-design`.
 
 | Module | Contents | Spring |
 |---|---|---|
-| `iretail-experimentation-core` | Evaluation engine, deterministic bucketing, targeting, SPI ports (`ExperimentRepository`, `Clock`, `MetricsSink`, `OfferBridge`) | No (enforced by `CoreArchitectureTest`) |
+| `iretail-experimentation-core` | Evaluation engine, deterministic bucketing, targeting, SPI ports (`ExperimentRepository`, `Clock`, `MetricsSink`, `OfferBridge`), and `core.ndc.NdcExperimentEvaluator`, which runs ndc-offer experiments with the ndc-experiment library's rules | No (enforced by `CoreArchitectureTest`) |
 | `iretail-experimentation-admin` | Admin service (lifecycle, rollout, validation, audit), optional REST controller, Spring Boot auto-configuration | Yes |
+
+Core depends on `com.example:ndc-experiment`, which must be installed locally first: `cd ..\ndc-experiment; mvn install`.
 
 ## Build
 

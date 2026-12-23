@@ -1,0 +1,49 @@
+/* Uses the admin console's theme variables (themes.css), so the page follows the template chosen for the site. */
+body {
+  font-family: var(--body, system-ui, sans-serif); margin: 24px; color: var(--ink); background: var(--page);
+  color-scheme: light dark;
+}
+header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+h1 { margin: 0; font-size: 26px; font-family: var(--display, inherit); }
+h2 { font-size: 18px; margin: 0; font-family: var(--display, inherit); }
+h3 { font-size: 15px; margin: 18px 0 6px; }
+.intro { color: var(--muted); max-width: 760px; }
+.token input { margin-left: 6px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+nav#filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+nav#filters button { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+nav#filters button.active { background: var(--lagoon-deep); color: var(--surface); border-color: var(--lagoon-deep); }
+section {
+  background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--r, 10px);
+  padding: 16px; margin-top: 16px; box-shadow: var(--shadow, none);
+}
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td.num { text-align: right; }
+.status { border-radius: 999px; padding: 2px 8px; font-size: 12px; background: var(--surface-alt, var(--line-soft)); color: var(--muted); }
+.status.RUNNING { background: var(--ok-tint); color: var(--ok); }
+.status.SCHEDULED { background: var(--lagoon-tint); color: var(--lagoon-deep); }
+.status.COMPLETED { background: var(--marigold-tint); color: var(--marigold-deep); }
+.status.STOPPED { background: var(--danger-tint); color: var(--danger); }
+button {
+  background: var(--lagoon); color: var(--on-accent, #fff); border: 0; border-radius: var(--r-btn, 6px);
+  padding: 6px 12px; cursor: pointer; font-size: 14px; font-family: inherit;
+}
+button:focus-visible, input:focus-visible, select:focus-visible { outline: none; box-shadow: var(--focus); }
+button.secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+button.danger { background: var(--danger); color: var(--surface); }
+td button { margin-right: 4px; padding: 4px 8px; font-size: 12px; }
+form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+form .row { grid-column: 1 / -1; justify-content: flex-start; }
+input, select {
+  padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-input, 6px); font-size: 14px;
+  background: var(--surface); color: var(--ink); font-family: inherit;
+}
+pre {
+  background: var(--surface-alt, var(--page)); color: var(--ink); border: 1px solid var(--line-soft);
+  padding: 12px; border-radius: var(--r-sm, 6px); overflow: auto; font-size: 12px; max-height: 360px;
+}
+.message { padding: 10px 12px; border-radius: var(--r-sm, 6px); background: var(--danger-tint); color: var(--danger); }
+.message.ok { background: var(--ok-tint); color: var(--ok); }
