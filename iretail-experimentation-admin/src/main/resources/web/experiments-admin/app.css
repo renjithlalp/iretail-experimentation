@@ -47,3 +47,32 @@ pre {
 }
 .message { padding: 10px 12px; border-radius: var(--r-sm, 6px); background: var(--danger-tint); color: var(--danger); }
 .message.ok { background: var(--ok-tint); color: var(--ok); }
+
+/* Results: verdict, headline numbers, cohort and metric tables. */
+.results { display: grid; gap: 14px; }
+.results h3 { margin: 6px 0 0; }
+.verdict {
+  display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--r-sm, 6px);
+  border: 1px solid var(--line-soft); background: var(--surface-alt, var(--page));
+}
+.verdict strong { font-size: 16px; font-family: var(--display, inherit); }
+.verdict span { color: var(--muted); font-size: 14px; }
+.verdict.good { background: var(--ok-tint); border-color: transparent; }
+.verdict.good strong { color: var(--ok); }
+.verdict.bad { background: var(--danger-tint); border-color: transparent; }
+.verdict.bad strong { color: var(--danger); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.tile {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm, 6px); background: var(--surface);
+}
+.tile.warn { border-color: var(--danger); }
+.tile-title { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.02em; }
+.tile-value { font-size: 22px; font-weight: 600; font-family: var(--display, inherit); }
+.tile-hint { color: var(--muted); font-size: 12px; }
+.table-wrap { overflow-x: auto; }
+.table-wrap th, .table-wrap td { white-space: nowrap; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; margin: 0; }
+details.raw summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+details.raw pre { margin-top: 8px; }

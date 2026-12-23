@@ -232,16 +232,118 @@
 
   // ---- results and the decision log -------------------------------------------------------------------------
 
+  const VERDICTS = {
+    MEETS_TARGET: { label: 'Meets target', tone: 'good' },
+    POSITIVE_BELOW_TARGET: { label: 'Positive, below target', tone: 'good' },
+    NEGATIVE: { label: 'Negative', tone: 'bad' },
+    SAMPLE_RATIO_MISMATCH: { label: 'Sample ratio mismatch', tone: 'bad' },
+    INCONCLUSIVE: { label: 'Inconclusive', tone: 'neutral' },
+    NOT_ENOUGH_DATA: { label: 'Not enough data', tone: 'neutral' }
+  };
+
+  const hasValue = (v) => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
+
+  function fmt(v, digits) {
+    return hasValue(v) ? Number(v).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '\u2014';
+  }
+
+  function pct(v, digits) {
+    return hasValue(v) ? fmt(v, digits === undefined ? 2 : digits) + '%' : '\u2014';
+  }
+
+  function pValue(v) {
+    if (!hasValue(v)) return '\u2014';
+    return Number(v) < 0.001 ? '< 0.001' : fmt(v, 3);
+  }
+
+  function signedPct(v) {
+    return hasValue(v) ? (Number(v) > 0 ? '+' : '') + pct(v) : '\u2014';
+  }
+
+  function tile(title, value, hint, extraClass) {
+    return `<div class="tile ${extraClass || ''}"><span class="tile-title">${esc(title)}</span>` +
+      `<span class="tile-value">${esc(value)}</span><span class="tile-hint">${esc(hint)}</span></div>`;
+  }
+
+  function comparisonRow(name, c) {
+    if (!c) return '';
+    const interval = hasValue(c.ci95LowPercent) && hasValue(c.ci95HighPercent)
+      ? `${pct(c.ci95LowPercent)} to ${pct(c.ci95HighPercent)}` : '\u2014';
+    return `<tr><td>${esc(name)}</td><td class="num">${fmt(c.test, 4)}</td><td class="num">${fmt(c.control, 4)}</td>` +
+      `<td class="num">${signedPct(c.percentLift)}</td><td class="num">${esc(interval)}</td>` +
+      `<td class="num">${pValue(c.pValue)}</td></tr>`;
+  }
+
+  function renderResults(r) {
+    const verdict = VERDICTS[r.verdict] || { label: r.verdict, tone: 'neutral' };
+    const primary = r.primary || {};
+    const sr = r.sampleRatio || {};
+    const cohorts = r.cohorts || [];
+    const metricName = String(r.metric || '').replace(/_/g, ' ').toLowerCase();
+
+    const tiles = [
+      tile('Lift in ' + metricName, signedPct(primary.percentLift),
+        'Minimum effect to act on: ' + pct(r.minimumEffectPercent)),
+      tile('95% interval', hasValue(primary.ci95LowPercent) && hasValue(primary.ci95HighPercent)
+        ? `${pct(primary.ci95LowPercent)} to ${pct(primary.ci95HighPercent)}` : '\u2014',
+        'The lower end must clear the minimum effect to meet target'),
+      tile('p-value', pValue(primary.pValue), 'Below 0.05 usually means the difference is not chance'),
+      tile('TEST share of shoppers', pct(sr.observedTestPercent, 1),
+        'Expected ' + (hasValue(sr.expectedTestPercent) ? sr.expectedTestPercent + '%' : '\u2014') +
+        (sr.mismatch ? ' \u2014 split is off' : ''), sr.mismatch ? 'warn' : ''),
+      tile('Conversion lift to break even', pct(r.breakEvenConversionLiftPercent),
+        'Needed to keep revenue per shopper level'),
+      tile('Conversion lift for target', pct(r.targetConversionLiftPercent),
+        'Needed to raise revenue per shopper by the minimum effect')
+    ].join('');
+
+    const cohortRows = cohorts.map((c) =>
+      `<tr><td>${esc(c.cohort)}</td><td class="num">${fmt(c.shoppers, 0)}</td><td class="num">${fmt(c.buyers, 0)}</td>` +
+      `<td class="num">${fmt(c.orders, 0)}</td><td class="num">${fmt(c.revenue, 2)}</td>` +
+      `<td class="num">${fmt(c.revenuePerShopper, 2)}</td><td class="num">${pct(c.conversionRatePercent)}</td>` +
+      `<td class="num">${fmt(c.averageOrderValue, 2)}</td></tr>`).join('');
+
+    const comparisons = comparisonRow('Revenue per shopper', r.revenuePerShopper) +
+      comparisonRow('Conversion rate', r.conversionRate);
+
+    $('results').innerHTML = `
+      <div class="verdict ${verdict.tone}">
+        <strong>${esc(verdict.label)}</strong>
+        <span>${esc(r.explanation || '')}</span>
+      </div>
+      <div class="tiles">${tiles}</div>
+      <h3>Cohorts</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Cohort</th><th>Shoppers</th><th>Buyers</th><th>Orders</th><th>Revenue</th>
+          <th>Revenue per shopper</th><th>Conversion</th><th>Average order</th></tr></thead>
+        <tbody>${cohortRows || '<tr><td colspan="8">No shoppers yet.</td></tr>'}</tbody>
+      </table></div>
+      <h3>Metrics</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Metric</th><th>TEST</th><th>CONTROL</th><th>Lift</th><th>95% interval</th><th>p-value</th></tr></thead>
+        <tbody>${comparisons || '<tr><td colspan="6">No comparison yet.</td></tr>'}</tbody>
+      </table></div>
+      <p class="muted small">As of ${esc(r.asOf || '\u2014')}. Status: ${esc(r.status || '\u2014')}.</p>
+      <details class="raw">
+        <summary>Raw JSON</summary>
+        <pre>${esc(JSON.stringify(r, null, 2))}</pre>
+      </details>`;
+  }
+
   async function showDetails(id) {
     state.detailId = id;
     $('details').hidden = false;
     $('details-title').textContent = id;
     $('results').textContent = 'Loading...';
     $('decisions').textContent = 'Not loaded.';
-    await run(async () => {
+    try {
+      message('');
       const results = await call('GET', API + '/' + encodeURIComponent(id) + '/results');
-      $('results').textContent = JSON.stringify(results, null, 2);
-    });
+      renderResults(results);
+    } catch (e) {
+      $('results').textContent = 'Results are not available.';
+      message(e.message, false);
+    }
     $('details').scrollIntoView({ behavior: 'smooth' });
   }
 
