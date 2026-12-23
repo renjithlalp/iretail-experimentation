@@ -11,18 +11,8 @@
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <!-- No Spring, web, or admin dependencies. Enforced by CoreArchitectureTest. -->
+    <!-- No Spring, web, admin, or ndc-experiment dependencies. Enforced by CoreArchitectureTest. -->
     <artifactId>iretail-experimentation-core</artifactId>
     <packaging>jar</packaging>
     <name>iRetail Experimentation Core</name>
-
-    <dependencies>
-        <!-- ndc-offer experiment library, used only by com.iretail.experimentation.core.ndc.
-             Installed locally from ../../ndc-experiment with: mvn install (not on a remote repository). -->
-        <dependency>
-            <groupId>com.example</groupId>
-            <artifactId>ndc-experiment</artifactId>
-            <version>${ndc-experiment.version}</version>
-        </dependency>
-    </dependencies>
 </project>

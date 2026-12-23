@@ -4,10 +4,21 @@ Maven multi-module project, kept separate from `ndc-offer-design`.
 
 | Module | Contents | Spring |
 |---|---|---|
-| `iretail-experimentation-core` | Evaluation engine, deterministic bucketing, targeting, SPI ports (`ExperimentRepository`, `Clock`, `MetricsSink`, `OfferBridge`), and `core.ndc.NdcExperimentEvaluator`, which runs ndc-offer experiments with the ndc-experiment library's rules | No (enforced by `CoreArchitectureTest`) |
-| `iretail-experimentation-admin` | Admin service (lifecycle, rollout, validation, audit), optional REST controller, Spring Boot auto-configuration | Yes |
+| `iretail-experimentation-core` | Evaluation engine, deterministic bucketing, targeting, SPI ports (`ExperimentRepository`, `Clock`, `MetricsSink`, `OfferBridge`); the ndc-offer adapter `core.ndc.NdcExperimentEvaluator` over the `NdcExperimentRules` port; and the ndc-experiment library's classes in `core.ndc.experiment` (bucketing, experiment lifecycle, `ExperimentService`, results, decision log, enrolment store). No external dependencies. | No (enforced by `CoreArchitectureTest`) |
+| `iretail-experimentation-admin` | Admin service (lifecycle, rollout, validation, audit), optional REST controller, Spring Boot auto-configuration. | Yes |
 
-Core depends on `com.example:ndc-experiment`, which must be installed locally first: `cd ..\ndc-experiment; mvn install`.
+The library's logging uses `core.ndc.experiment.Log` on the JDK's `System.Logger`, not SLF4J. Its decision-record request id is read from `Log.mdcGet("req")`; a host sets it with `Log.mdcPut("req", id)` per request.
+
+## Standalone: `iretail-experimentation-ndc`
+
+Lives outside this project, at `D:\JWorkSpace\iretail-experimentation-ndc`. It binds the core port to the library: `NdcLibraryRules` (implements `NdcExperimentRules` with the library's rules) and `NdcExperimentPlugin` (the ndc-offer plugin, database schema included).
+
+It depends on the installed core artifact, so install this project first:
+
+```powershell
+cd D:\JWorkSpace\iretail-experimentation; mvn install
+cd D:\JWorkSpace\iretail-experimentation-ndc; mvn verify
+```
 
 ## Build
 

@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 
-import com.example.ndc.experiment.Experiment;
-import com.example.ndc.experiment.ExperimentException;
-import com.example.ndc.experiment.ExperimentService;
+import com.iretail.experimentation.core.ndc.experiment.Experiment;
+import com.iretail.experimentation.core.ndc.experiment.ExperimentException;
+import com.iretail.experimentation.core.ndc.experiment.ExperimentService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;

@@ -1,10 +1,10 @@
 package com.iretail.experimentation.admin;
 
-import com.example.ndc.experiment.Cohort;
-import com.example.ndc.experiment.DecisionLog;
-import com.example.ndc.experiment.Experiment;
-import com.example.ndc.experiment.ExperimentResults;
-import com.example.ndc.experiment.ExperimentService;
+import com.iretail.experimentation.core.ndc.experiment.Cohort;
+import com.iretail.experimentation.core.ndc.experiment.DecisionLog;
+import com.iretail.experimentation.core.ndc.experiment.Experiment;
+import com.iretail.experimentation.core.ndc.experiment.ExperimentResults;
+import com.iretail.experimentation.core.ndc.experiment.ExperimentService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

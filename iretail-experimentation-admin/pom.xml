@@ -18,7 +18,6 @@
         routes and the UI (classpath folder web/experiments-admin).</description>
 
     <dependencies>
-        <!-- The experiment library (ndc-experiment) comes in through core. -->
         <dependency>
             <groupId>com.iretail</groupId>
             <artifactId>iretail-experimentation-core</artifactId>

@@ -18,4 +18,9 @@ class CoreArchitectureTest {
     static final ArchRule core_must_not_depend_on_admin =
             noClasses().that().resideInAPackage("com.iretail.experimentation.core..")
                     .should().dependOnClassesThat().resideInAPackage("com.iretail.experimentation.admin..");
+
+    @ArchTest
+    static final ArchRule core_must_not_depend_on_ndc_library =
+            noClasses().that().resideInAPackage("com.iretail.experimentation.core..")
+                    .should().dependOnClassesThat().resideInAPackage("com.example..");
 }
