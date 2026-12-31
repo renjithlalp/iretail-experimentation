@@ -40,6 +40,8 @@ public final class ExperimentService {
     static final int MAX_SHOPPERS = 500_000;
     static final int MIN_SHOPPERS_PER_COHORT = 30;
     static final double SRM_ALPHA = 0.001;
+    /** Draws the cohort of a probabilistic experiment; SecureRandom so a shopper's cohort cannot be guessed. */
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
     /** How often the launched experiments are re-read, so changes made on another server are picked up. */
     private static final long RELOAD_NANOS = 5_000_000_000L;
@@ -171,7 +173,7 @@ public final class ExperimentService {
         }
         Experiment e = new Experiment(id, d.name(), d.description(), Experiment.Lifecycle.DRAFT, 1, d.startDate(),
                 d.endDate(), d.testPercent(), d.kind(), d.origins(), d.destinations(), d.discountPercent(), d.metric(),
-                d.minimumEffectPercent(), now, now, null, null, Experiment.newSalt(), d.hierarchy());
+                d.minimumEffectPercent(), now, now, null, null, Experiment.newSalt(), d.hierarchy(), d.assignmentMode());
         experiments.put(id, e);
         LOG.info("EXPERIMENT {} created '{}'", id, e.name());
         return e;
@@ -187,7 +189,7 @@ public final class ExperimentService {
         Experiment changed = new Experiment(id, d.name(), d.description(), e.lifecycle(), e.version() + 1,
                 d.startDate(), d.endDate(), d.testPercent(), d.kind(), d.origins(), d.destinations(),
                 d.discountPercent(), d.metric(), d.minimumEffectPercent(), e.createdAt(), clock.instant(),
-                e.launchedAt(), e.stoppedAt(), e.salt(), d.hierarchy());           // the salt is fixed for life
+                e.launchedAt(), e.stoppedAt(), e.salt(), d.hierarchy(), d.assignmentMode());   // the salt is fixed for life
         experiments.put(id, changed);
         return changed;
     }
@@ -314,13 +316,20 @@ public final class ExperimentService {
                     "none of " + e.fallbackHierarchy() + " in the request");
             return null;
         }
-        int bucket;
-        try (var t = timer.start(ExperimentStage.CALCULATE_BUCKET)) {
-            bucket = Bucketing.bucket(e.id(), e.salt(), id.value());
-        }
+        Integer bucket = null;
         Cohort assigned;
-        try (var t = timer.start(ExperimentStage.ASSIGN_COHORT)) {
-            assigned = Bucketing.cohortOf(bucket, e.testPercent());
+        if (e.probabilistic()) {
+            // A random cohort, kept with the shopper by the enrolment below: the same shopper keeps it on later searches.
+            try (var t = timer.start(ExperimentStage.ASSIGN_COHORT)) {
+                assigned = Bucketing.randomCohort(e.testPercent(), RANDOM);
+            }
+        } else {
+            try (var t = timer.start(ExperimentStage.CALCULATE_BUCKET)) {
+                bucket = Bucketing.bucket(e.id(), e.salt(), id.value());
+            }
+            try (var t = timer.start(ExperimentStage.ASSIGN_COHORT)) {
+                assigned = Bucketing.cohortOf(bucket, e.testPercent());
+            }
         }
         EnrolmentStore.Result enrolled;
         try (var t = timer.start(ExperimentStage.PERSIST_ENROLMENT)) {
@@ -413,6 +422,11 @@ public final class ExperimentService {
         BigDecimal target = one.add(pct(e.minimumEffectPercent())).divide(keep, MathContext.DECIMAL64).subtract(one)
                 .movePointRight(2).setScale(2, RoundingMode.HALF_UP);
 
+        BayesianEstimate bayesian = e.probabilistic()
+                ? BayesianEstimate.of(e.metric(), arm(all, Cohort.TEST), arm(all, Cohort.CONTROL),
+                        e.minimumEffectPercent().doubleValue(), MIN_SHOPPERS_PER_COHORT)
+                : null;
+
         ExperimentResults.Verdict verdict;
         String why;
         int buyers = cohorts.get(0).buyers() + cohorts.get(1).buyers();
@@ -447,8 +461,35 @@ public final class ExperimentService {
                     + "keep it running to the planned end date or accept there is no clear effect.",
                     primary.ci95LowPercent(), primary.ci95HighPercent());
         }
+        PriceElasticity elasticity = e.probabilistic()
+                ? elasticity(cohorts.get(0), cohorts.get(1), keep.doubleValue())
+                : null;
         return new ExperimentResults(id, status(e), today(), e.metric(), e.minimumEffectPercent(), cohorts, primary,
-                revenue, conversion, srm, breakEven, target, verdict, why);
+                revenue, conversion, srm, breakEven, target, elasticity, verdict, why, bayesian);
+    }
+
+    /** TEST and CONTROL buyers and shoppers as an elasticity; null when it cannot be estimated yet. */
+    private static PriceElasticity elasticity(ExperimentResults.CohortStats test, ExperimentResults.CohortStats control,
+                                              double priceRatio) {
+        try {
+            return PriceElasticity.of(control.buyers(), control.shoppers(), test.buyers(), test.shoppers(), priceRatio);
+        } catch (IllegalArgumentException notEstimable) {
+            return null;
+        }
+    }
+
+    /** One cohort's inputs to the Bayesian estimate: shoppers, buyers, and revenue per shopper with its variance. */
+    private static BayesianEstimate.Arm arm(Collection<EnrolmentStore.Row> all, Cohort cohort) {
+        Stats.Sample s = new Stats.Sample();
+        long buyers = 0;
+        for (EnrolmentStore.Row r : all) {
+            if (r.cohort() == cohort) {
+                s.add(r.revenue().doubleValue());
+                buyers += r.orders() > 0 ? 1 : 0;
+            }
+        }
+        long n = s.n();
+        return new BayesianEstimate.Arm(n, buyers, n == 0 ? 0 : s.mean(), n < 2 ? 0 : s.variance());
     }
 
     private static ExperimentResults.CohortStats cohortStats(Cohort c, List<EnrolmentStore.Row> shoppers) {
@@ -516,7 +557,7 @@ public final class ExperimentService {
         return new Experiment(e.id(), e.name(), e.description(), lifecycle, e.version() + 1, e.startDate(), e.endDate(),
                 e.testPercent(), e.kind(), e.origins(), e.destinations(), e.discountPercent(), e.metric(),
                 e.minimumEffectPercent(), e.createdAt(), clock.instant(), launchedAt, stoppedAt, e.salt(),
-                e.fallbackHierarchy());
+                e.fallbackHierarchy(), e.mode());
     }
 
     private synchronized void refreshLaunched() {

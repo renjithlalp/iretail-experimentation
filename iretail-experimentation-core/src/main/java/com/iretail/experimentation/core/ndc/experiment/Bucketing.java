@@ -55,6 +55,14 @@ public final class Bucketing {
         return cohortOf(bucket(experimentId, shopperKey), testPercent);
     }
 
+    /**
+     * A random cohort for a probabilistic experiment: TEST with probability {@code testPercent}%. The caller stores the
+     * result with the shopper, so the same shopper keeps it on later searches.
+     */
+    public static Cohort randomCohort(int testPercent, java.security.SecureRandom random) {
+        return random.nextInt(100) < testPercent ? Cohort.TEST : Cohort.CONTROL;
+    }
+
     /** TEST when the bucket falls in the first {@code testPercent} of the buckets, else CONTROL. */
     public static Cohort cohortOf(int bucket, int testPercent) {
         return bucket < testPercent * (BUCKETS / 100) ? Cohort.TEST : Cohort.CONTROL;

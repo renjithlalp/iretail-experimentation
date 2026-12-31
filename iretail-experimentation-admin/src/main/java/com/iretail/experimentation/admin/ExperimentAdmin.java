@@ -84,6 +84,7 @@ public final class ExperimentAdmin {
         m.put("testPercent", e.testPercent());
         m.put("discountPercent", e.discountPercent());
         m.put("metric", e.metric());
+        m.put("mode", e.mode().name());
         m.put("minimumEffectPercent", e.minimumEffectPercent());
         m.put("fallbackHierarchy", e.fallbackHierarchy().stream().map(Enum::name).toList());
         m.put("promotionCode", e.promotionCode());

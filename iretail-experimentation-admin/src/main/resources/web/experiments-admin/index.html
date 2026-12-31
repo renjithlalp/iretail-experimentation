@@ -28,7 +28,7 @@
     </div>
     <table>
       <thead>
-        <tr><th>ID</th><th>Name</th><th>Status</th><th>Dates</th><th>TEST %</th><th>Discount %</th>
+        <tr><th>ID</th><th>Name</th><th>Mode</th><th>Status</th><th>Dates</th><th>TEST %</th><th>Discount %</th>
             <th>TEST shoppers</th><th>CONTROL shoppers</th><th>Version</th><th></th></tr>
       </thead>
       <tbody id="rows"></tbody>
@@ -40,6 +40,13 @@
     <form id="form">
       <label>Name <input name="name" maxlength="80" required></label>
       <label>Description <input name="description" maxlength="500"></label>
+      <label>Mode
+        <select name="mode">
+          <option value="DETERMINISTIC">Deterministic</option>
+          <option value="PROBABILISTIC">Probabilistic</option>
+        </select>
+      </label>
+      <p id="mode-hint" class="muted small"></p>
       <label>Start date <input name="startDate" type="date" required></label>
       <label>End date <input name="endDate" type="date" required></label>
       <label>Share in TEST (%) <input name="testPercent" type="number" min="1" max="99" required></label>

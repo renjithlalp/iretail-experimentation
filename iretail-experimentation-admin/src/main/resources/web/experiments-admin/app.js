@@ -25,9 +25,12 @@
   const TOKEN_KEY = 'nimbus.admin.token';
   const tokenInput = $('token');
   tokenInput.value = sessionStorage.getItem(TOKEN_KEY) || '';
-  // Reload as the token is typed (and when it is pasted), so the list never waits for the field to lose focus.
+  // Save the token as it is typed, but send it only when the entry is finished (Enter, or leaving the field). The
+  // server counts every request with a wrong token, so a request per keystroke would lock this page out.
   tokenInput.addEventListener('input', () => {
     sessionStorage.setItem(TOKEN_KEY, tokenInput.value);
+  });
+  tokenInput.addEventListener('change', () => {
     load();
   });
 
@@ -71,6 +74,23 @@
     return s.charAt(0) + s.slice(1).toLowerCase();
   }
 
+  // Deterministic: the existing flow, a hash of the shopper's identifier. Probabilistic: a random draw kept per shopper,
+  // read with Bayesian estimates. Experiments saved before modes existed are deterministic.
+  const MODE_HINTS = {
+    DETERMINISTIC: 'Deterministic: each shopper\u2019s group is a fixed hash of their identifier, so it is the same on every server. ' +
+      'Results are read with the frequentist test (p-value, interval, verdict).',
+    PROBABILISTIC: 'Probabilistic: each shopper is put in a group at random the first time they are seen, and kept. ' +
+      'Results add a Bayesian estimate: the probability that TEST is better, and a decision to scale, modify, continue or stop.'
+  };
+
+  function modeLabel(mode) {
+    return mode === 'PROBABILISTIC' ? 'Probabilistic' : 'Deterministic';
+  }
+
+  function showModeHint(mode) {
+    $('mode-hint').textContent = MODE_HINTS[mode] || MODE_HINTS.DETERMINISTIC;
+  }
+
   function renderFilters() {
     const nav = $('filters');
     nav.innerHTML = '';
@@ -92,7 +112,7 @@
     const shown = state.experiments.filter((e) => state.filter === 'ALL' || e.status === state.filter);
     if (shown.length === 0) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="10">Nothing here yet.</td>';
+      tr.innerHTML = '<td colspan="11">Nothing here yet.</td>';
       rows.appendChild(tr);
     }
     shown.forEach((e) => {
@@ -101,6 +121,7 @@
       tr.innerHTML = `
         <td>${esc(e.id)}</td>
         <td>${esc(e.name)}</td>
+        <td>${esc(modeLabel(e.mode))}</td>
         <td><span class="status ${esc(e.status)}">${label(e.status)}</span></td>
         <td>${esc(e.startDate)} to ${esc(e.endDate)}</td>
         <td class="num">${esc(e.testPercent)}</td>
@@ -154,6 +175,11 @@
   }
 
   async function load() {
+    // No token yet: do not call the server, since an empty token is a wrong token to it.
+    if (!tokenInput.value) {
+      message('Enter the admin token to load experiments.', false);
+      return;
+    }
     await run(async () => {
       state.experiments = await call('GET', API);
       render();
@@ -170,6 +196,7 @@
     if (e) {
       form.name.value = e.name || '';
       form.description.value = e.description || '';
+      form.mode.value = e.mode || 'DETERMINISTIC';
       form.startDate.value = e.startDate || '';
       form.endDate.value = e.endDate || '';
       form.testPercent.value = e.testPercent;
@@ -183,7 +210,9 @@
     } else {
       form.kind.value = 'FLIGHT';
       form.metric.value = 'REVENUE_PER_SHOPPER';
+      form.mode.value = 'DETERMINISTIC';
     }
+    showModeHint(form.mode.value);
     $('editor').hidden = false;
     $('editor').scrollIntoView({ behavior: 'smooth' });
   }
@@ -198,6 +227,7 @@
   }
 
   $('new').addEventListener('click', () => openEditor(null));
+  $('form').mode.addEventListener('change', (ev) => showModeHint(ev.target.value));
   $('cancel').addEventListener('click', closeEditor);
   $('form').addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -205,6 +235,7 @@
     const body = {
       name: f.name.value.trim(),
       description: f.description.value.trim() || null,
+      mode: f.mode.value,
       startDate: f.startDate.value,
       endDate: f.endDate.value,
       testPercent: Number(f.testPercent.value),
@@ -274,6 +305,36 @@
       `<td class="num">${pValue(c.pValue)}</td></tr>`;
   }
 
+  // Price elasticity from the randomized fare cut: how much buying changes when TEST pays the discounted fare.
+  // |elasticity| above 1 means a cut of this size raises revenue per shopper. Shown only for probabilistic experiments.
+  function renderElasticity(e) {
+    if (!e || !hasValue(e.elasticity)) {
+      return `<h3>Price elasticity (95% interval)</h3>
+        <p class="muted small">Not estimable yet: each cohort needs at least one buyer and the experiment needs a discount.</p>`;
+    }
+    const interval = `${fmt(e.ci95Low, 2)} to ${fmt(e.ci95High, 2)}`;
+    const significant = e.ci95Low > 0 || e.ci95High < 0;
+    const elastic = Math.abs(e.elasticity) > 1;
+    let tone;
+    let reading;
+    if (!significant) {
+      tone = 'neutral';
+      reading = 'The 95% interval includes zero, so the evidence does not yet show that the discount changes buying.';
+    } else if (elastic) {
+      tone = 'good';
+      reading = 'Buying is elastic: the discount raises buying by more, in percent, than the fare it gives up.';
+    } else {
+      tone = 'warn';
+      reading = 'Buying is not very sensitive to the fare: the discount costs more revenue than it brings in buyers.';
+    }
+    return `<h3>Price elasticity (95% interval)</h3>
+      <div class="verdict ${tone}">
+        <strong>Elasticity ${fmt(e.elasticity, 2)}</strong>
+        <span>${esc(reading)}</span>
+      </div>
+      <p class="muted small">95% interval ${esc(interval)} · z ${fmt(e.zScore, 2)} · from the TEST and CONTROL booking rates at the discounted price.</p>`;
+  }
+
   function renderResults(r) {
     const verdict = VERDICTS[r.verdict] || { label: r.verdict, tone: 'neutral' };
     const primary = r.primary || {};
@@ -307,11 +368,14 @@
       comparisonRow('Conversion rate', r.conversionRate);
 
     $('results').innerHTML = `
+      ${renderBayesian(r.bayesian)}
+      ${r.bayesian ? '<h3>Frequentist check</h3>' : ''}
       <div class="verdict ${verdict.tone}">
         <strong>${esc(verdict.label)}</strong>
         <span>${esc(r.explanation || '')}</span>
       </div>
       <div class="tiles">${tiles}</div>
+      ${r.bayesian ? renderElasticity(r.elasticity) : ''}
       <h3>Cohorts</h3>
       <div class="table-wrap"><table>
         <thead><tr><th>Cohort</th><th>Shoppers</th><th>Buyers</th><th>Orders</th><th>Revenue</th>
@@ -328,6 +392,41 @@
         <summary>Raw JSON</summary>
         <pre>${esc(JSON.stringify(r, null, 2))}</pre>
       </details>`;
+  }
+
+  // The Bayesian estimate of a probabilistic experiment: the probability TEST is better, the lift, and the decision.
+  // Shown only when the results carry one, so a deterministic experiment looks as it always did.
+  const DECISIONS = {
+    COLLECT_MORE_DATA: { label: 'Collect more data', tone: 'neutral' },
+    SCALE: { label: 'Scale', tone: 'good' },
+    MODIFY: { label: 'Modify', tone: 'good' },
+    CONTINUE: { label: 'Continue', tone: 'neutral' },
+    STOP: { label: 'Stop', tone: 'bad' }
+  };
+
+  function bayesLift(name, lift) {
+    if (!lift) return '';
+    const probability = hasValue(lift.probabilityPositive) ? (100 * Number(lift.probabilityPositive)).toFixed(1) + '%' : '\u2014';
+    const interval = hasValue(lift.credibleLow95Percent) && hasValue(lift.credibleHigh95Percent)
+      ? `${signedPct(lift.credibleLow95Percent)} to ${signedPct(lift.credibleHigh95Percent)}` : '\u2014';
+    return `<tr><td>${esc(name)}</td><td class="num">${esc(probability)}</td>` +
+      `<td class="num">${signedPct(lift.medianLiftPercent)}</td><td class="num">${esc(interval)}</td></tr>`;
+  }
+
+  function renderBayesian(b) {
+    if (!b) return '';
+    const decision = DECISIONS[b.decision] || { label: b.decision, tone: 'neutral' };
+    return `
+      <h3>Bayesian estimate (probabilistic)</h3>
+      <div class="verdict ${decision.tone}">
+        <strong>${esc(decision.label)}</strong>
+        <span>${esc(b.explanation || '')}</span>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Lift in</th><th>Probability TEST is better</th><th>Median lift</th><th>95% credible interval</th></tr></thead>
+        <tbody>${bayesLift('Conversion rate', b.conversion)}${bayesLift('Revenue per shopper', b.revenue) ||
+          '<tr><td colspan="4">Revenue not computable yet.</td></tr>'}</tbody>
+      </table></div>`;
   }
 
   async function showDetails(id) {

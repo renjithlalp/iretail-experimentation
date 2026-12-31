@@ -26,6 +26,9 @@ import java.util.Locale;
  *                    experiment created before salts existed (its buckets stay as they were).
  * @param fallbackHierarchy the priority order of bucketing identifiers for this experiment: if the first is missing
  *                    from a request, the next is used (for example USER_ID, then COOKIE_ID, then SESSION_ID)
+ * @param mode        how shoppers are put in cohorts: DETERMINISTIC (hash of the identifier, the existing flow) or
+ *                    PROBABILISTIC (a random draw, kept per shopper, analysed with Bayesian estimates). Null means
+ *                    DETERMINISTIC, as for experiments created before modes existed.
  */
 public record Experiment(
         String id,
@@ -47,7 +50,8 @@ public record Experiment(
         Instant launchedAt,
         Instant stoppedAt,
         String salt,
-        List<IdentifierType> fallbackHierarchy) {
+        List<IdentifierType> fallbackHierarchy,
+        Mode mode) {
 
     /** Experiment ids, and so their promotion codes, start with this: EXP-1, EXP-2... */
     public static final String ID_PREFIX = "EXP-";
@@ -62,12 +66,25 @@ public record Experiment(
     /** What the experiment is doing on a given day. */
     public enum Status { DRAFT, SCHEDULED, RUNNING, COMPLETED, STOPPED }
 
+    /**
+     * DETERMINISTIC: a shopper's cohort is a hash of their identifier, so it is the same on any server with no storage.
+     * PROBABILISTIC: a shopper's cohort is drawn at random when first seen and then kept, so repeat searches agree;
+     * results are read with Bayesian estimates.
+     */
+    public enum Mode { DETERMINISTIC, PROBABILISTIC }
+
     public Experiment {
         origins = List.copyOf(origins);
         destinations = List.copyOf(destinations);
         salt = salt == null ? "" : salt;
         fallbackHierarchy = fallbackHierarchy == null || fallbackHierarchy.isEmpty()
                 ? IdentifierType.DEFAULT_HIERARCHY : List.copyOf(fallbackHierarchy);
+        mode = mode == null ? Mode.DETERMINISTIC : mode;
+    }
+
+    /** Whether shoppers are put in cohorts at random (kept per shopper) rather than by hash. */
+    public boolean probabilistic() {
+        return mode == Mode.PROBABILISTIC;
     }
 
     /** A new random salt: 16 bytes from a secure generator, as hex. */
@@ -116,20 +133,33 @@ public record Experiment(
     /** What an admin sends to create or change an experiment. */
     public record Draft(String name, String description, LocalDate startDate, LocalDate endDate, Integer testPercent,
                         String kind, List<String> origins, List<String> destinations, BigDecimal discountPercent,
-                        String metric, BigDecimal minimumEffectPercent, List<String> fallbackHierarchy) {
+                        String metric, BigDecimal minimumEffectPercent, List<String> fallbackHierarchy, String mode) {
 
-        /** A draft with the default fallback hierarchy. */
+        /** A draft with the default mode (DETERMINISTIC). */
+        public Draft(String name, String description, LocalDate startDate, LocalDate endDate, Integer testPercent,
+                     String kind, List<String> origins, List<String> destinations, BigDecimal discountPercent,
+                     String metric, BigDecimal minimumEffectPercent, List<String> fallbackHierarchy) {
+            this(name, description, startDate, endDate, testPercent, kind, origins, destinations, discountPercent,
+                    metric, minimumEffectPercent, fallbackHierarchy, null);
+        }
+
+        /** A draft with the default fallback hierarchy and mode. */
         public Draft(String name, String description, LocalDate startDate, LocalDate endDate, Integer testPercent,
                      String kind, List<String> origins, List<String> destinations, BigDecimal discountPercent,
                      String metric, BigDecimal minimumEffectPercent) {
             this(name, description, startDate, endDate, testPercent, kind, origins, destinations, discountPercent,
-                    metric, minimumEffectPercent, null);
+                    metric, minimumEffectPercent, null, null);
         }
 
         /** The hierarchy as identifier kinds; the default when none was given. */
         public List<IdentifierType> hierarchy() {
             return fallbackHierarchy == null || fallbackHierarchy.isEmpty() ? IdentifierType.DEFAULT_HIERARCHY
                     : fallbackHierarchy.stream().map(IdentifierType::parse).toList();
+        }
+
+        /** The mode of a validated draft; DETERMINISTIC when none was given. */
+        public Mode assignmentMode() {
+            return mode == null || mode.isBlank() ? Mode.DETERMINISTIC : Mode.valueOf(mode.trim().toUpperCase(Locale.ROOT));
         }
 
         /** The draft checked against {@link ExperimentSettings#DEFAULTS} and filled in with defaults. */
@@ -164,9 +194,17 @@ public record Experiment(
             List<IdentifierType> order = hierarchy();
             ExperimentException.require(order.stream().distinct().count() == order.size(),
                     "fallbackHierarchy lists each identifier at most once");
+            Mode md = null;
+            for (Mode candidate : Mode.values()) {
+                if (mode == null || mode.isBlank() ? candidate == Mode.DETERMINISTIC
+                        : candidate.name().equalsIgnoreCase(mode.trim())) {
+                    md = candidate;
+                }
+            }
+            ExperimentException.require(md != null, "mode is DETERMINISTIC or PROBABILISTIC");
             return new Draft(name.trim(), description == null ? "" : description.trim(), startDate, endDate, test, k,
                     codes(origins, "origins"), codes(destinations, "destinations"), discountPercent, m, mde,
-                    order.stream().map(Enum::name).toList());
+                    order.stream().map(Enum::name).toList(), md.name());
         }
 
         private static List<String> codes(List<String> list, String label) {

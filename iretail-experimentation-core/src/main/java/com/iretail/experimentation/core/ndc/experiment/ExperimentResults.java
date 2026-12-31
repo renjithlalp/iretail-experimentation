@@ -12,6 +12,8 @@ import java.util.List;
  *                                       given the discount: 1 / (1 - discount) - 1
  * @param targetConversionLiftPercent    how much more often TEST must buy for revenue per shopper to rise by the
  *                                       minimum effect: (1 + minimumEffect) / (1 - discount) - 1
+ * @param elasticity                     how sensitive buying is to the discount, from the randomized price cut. Null
+ *                                       for a deterministic experiment, and when either cohort has no buyers yet
  */
 public record ExperimentResults(
         String experimentId,
@@ -26,8 +28,10 @@ public record ExperimentResults(
         SampleRatio sampleRatio,
         BigDecimal breakEvenConversionLiftPercent,
         BigDecimal targetConversionLiftPercent,
+        PriceElasticity elasticity,
         Verdict verdict,
-        String explanation) {
+        String explanation,
+        BayesianEstimate bayesian) {
 
     /**
      * NOT_ENOUGH_DATA: too few shoppers or no orders yet. SAMPLE_RATIO_MISMATCH: the split is off, so the numbers cannot
